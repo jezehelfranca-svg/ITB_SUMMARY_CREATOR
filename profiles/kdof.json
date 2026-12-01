@@ -1,0 +1,76 @@
+{
+  "name": "kdof",
+  "description": "KDOF / DFDP KGOC OPF telecom & security specifications (P124OPF-0000-10-71-xxx).",
+  "anonymize": false,
+  "default_mode": "clauses",
+  "include_glob": "P124OPF-0000-10-71-*.pdf",
+  "doc_no_regex": "(P124OPF-0000-10-71-(\\d{3}))_([A-Z0-9]+)_",
+  "header_line_patterns": [
+    "^DORRA FIELD DEVELOPMENT PROGRAM \\(DFDP\\)$",
+    "^FEED STUDY FOR KGOC ONSHORE( PROCESSING FACILITIES \\(OPF\\) PROJECT)?$",
+    "^PROCESSING FACILITIES \\(OPF\\) PROJECT$",
+    "^CONTRACT NO\\s*:.*$",
+    "^SERVICE ORDER NO\\s*:.*$",
+    "^(DOC TITLE|Document Title)\\s*:.*$",
+    "^(COMPANY DOC\\. NO\\.?|Company Doc\\. No\\.?)\\s*:.*$",
+    "^Rev\\. [A-Z0-9]$",
+    "^All rights reserved\\..*$",
+    "^without the prior written permission of COMPANY\\.?$",
+    "^Page\\s+\\d+\\s*/\\s*\\d+$"
+  ],
+  "header_start_patterns": [
+    "^DORRA FIELD DEVELOPMENT PROGRAM",
+    "^FEED STUDY FOR KGOC ONSHORE",
+    "^PROCESSING FACILITIES \\(OPF\\) PROJECT$"
+  ],
+  "page_marker_regex": "^Page\\s+(\\d+)\\s*/\\s*(\\d+)$",
+  "protected_markers": [
+    "Azure Information Protection",
+    "This is a protected document"
+  ],
+  "protected_requirement": "Document is AIP-protected; content not extractable in this environment.",
+  "protected_detail": "Needs verification – obtain unprotected copy.",
+  "skip_headings": [
+    "^terminology$",
+    "^definitions?$",
+    "^abbreviations?( and acronyms)?$",
+    "^table of contents$"
+  ],
+  "reference_headings": [
+    "^codes,? standards( and company specifications)?$",
+    "^reference documents$",
+    "^applicable (codes|standards)"
+  ],
+  "cue_regex": "\\b(shall|should|must|required|requires|requirement|minimum|maximum|min\\.|max\\.|not less than|not more than|at least|at most|no less than|rated|redundan\\w*|N\\+1|[0-9]\\s*(hours?|hrs|days|years|minutes|min|seconds)\\b|IP\\s?-?\\d\\d|zone\\s*[0-2]|SIL\\s?\\d|IEC\\s?\\d+|certified|compl(y|iant|iance)|in accordance with|capable of|provided|supplied|will be|to be (provided|installed|supplied|used))|°C|ºC|\\bdB\\b|\\bkHz\\b|\\bMHz\\b|\\bGbps\\b|\\bMbps\\b|\\bVAC\\b|\\bVDC\\b",
+  "max_clause_chars": 2000,
+  "item_prefix_map": {
+    "001": "Telecom & Security Design Basis",
+    "002": "Telecommunication System",
+    "003": "Telecom & Security Cables",
+    "004": "Fibre Optic Cable",
+    "005": "Structured Cabling",
+    "006": "Transmission Network (WAN)",
+    "007": "Data Network LAN",
+    "008": "Wireless LAN",
+    "009": "IP Telephone",
+    "010": "Hotline Telephone",
+    "011": "PA & Paging",
+    "012": "Emergency Siren",
+    "013": "Private Mobile Radio",
+    "014": "Video Conferencing",
+    "015": "Digital Voice Alerting & Conferencing",
+    "017": "Telecom Management System",
+    "018": "Telecom Equipment Room Building Criteria",
+    "019": "IDAS",
+    "020": "SACS",
+    "021": "PRS",
+    "022": "UVIS",
+    "024": "CCSMS",
+    "025": "Outside Plant Cabling",
+    "026": "Security System",
+    "028": "CCTV"
+  },
+  "skip_subtree_headings": [
+    "^p?roject overview$"
+  ]
+}
