@@ -1,0 +1,7 @@
+{
+  "name": "ctgu",
+  "description": "Original CTGU behaviour: keyword-paragraph extraction, anonymised output.",
+  "anonymize": true,
+  "default_mode": "keywords",
+  "include_glob": "*.pdf"
+}

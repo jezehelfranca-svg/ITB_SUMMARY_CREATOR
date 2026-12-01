@@ -14,11 +14,9 @@ tess_path = r"C:\Program Files\Tesseract-OCR"
 if os.path.exists(tess_path) and tess_path not in os.environ["PATH"]:
     os.environ["PATH"] += os.pathsep + tess_path
 
-# Import hifi_extractor modules
-from hifi_extractor.page_classifier import classify_page, PageCategory
-from hifi_extractor.text_extractor import extract_page
-from hifi_extractor.pipeline import run_pipeline, PipelineConfig
 import fitz
+# NOTE: the heavy hifi_extractor imports (cv2 / sklearn) are loaded lazily inside
+# run_extraction_suite so that `--mode clauses` does not need them.
 
 # Define directories and files
 project_dir = os.path.dirname(os.path.abspath(__file__))
@@ -137,9 +135,20 @@ def is_telecom_clause(text):
             return True
     return False
 
+# Anonymization can be switched off by a profile (e.g. KDOF)
+ANONYMIZE_ENABLED = True
+
+def load_profile(name_or_path):
+    """Load profiles/<name>.json (or an explicit .json path)."""
+    path = name_or_path
+    if not os.path.isfile(path):
+        path = os.path.join(project_dir, "profiles", f"{name_or_path}.json")
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
 # Anonymization replacement filter
 def anonymize(text):
-    if not isinstance(text, str):
+    if not ANONYMIZE_ENABLED or not isinstance(text, str):
         return text
     # Simhadri / Simadhari -> Site Alpha
     text = re.sub(r'Simhadri', 'Site Alpha', text, flags=re.IGNORECASE)
@@ -347,7 +356,13 @@ def generate_excel_table(records, template_path, output_path):
             writer.writerow(row_data)
     print(f"CSV version successfully saved to {output_csv}.")
 
-def run_extraction_suite(input_dir=None, recursive=False, bypass_filtering=None, no_filter=None):
+def run_extraction_suite(input_dir=None, recursive=False, bypass_filtering=None, no_filter=None,
+                         output_path=None, include="*.pdf"):
+    from hifi_extractor.page_classifier import classify_page, PageCategory
+    from hifi_extractor.text_extractor import extract_page
+    from hifi_extractor.pipeline import PipelineConfig
+    import fnmatch
+    output_path = output_path or output_xlsx
     if no_filter is None:
         no_filter = NO_FILTER
     if bypass_filtering is None:
@@ -360,11 +375,11 @@ def run_extraction_suite(input_dir=None, recursive=False, bypass_filtering=None,
     if recursive:
         for root, dirs, files in os.walk(input_dir):
             for f in files:
-                if f.lower().endswith('.pdf'):
+                if f.lower().endswith('.pdf') and fnmatch.fnmatch(f.lower(), include.lower()):
                     pdf_files.append(os.path.join(root, f))
     else:
         for f in os.listdir(input_dir):
-            if f.lower().endswith('.pdf'):
+            if f.lower().endswith('.pdf') and fnmatch.fnmatch(f.lower(), include.lower()):
                 pdf_files.append(os.path.join(input_dir, f))
 
     pdf_files = sorted(pdf_files)
@@ -463,16 +478,63 @@ def run_extraction_suite(input_dir=None, recursive=False, bypass_filtering=None,
         doc.close()
         
     sorted_records = sort_and_arrange_records(all_records)
-    generate_excel_table(sorted_records, example_xlsx, output_xlsx)
+    generate_excel_table(sorted_records, example_xlsx, output_path)
 
-def main():
+
+def run_clause_suite(input_dir, profile, output_path, include=None, recursive=False, coverage_path=None):
+    """Clause mode: write <output>.xlsx/.csv (template styled), <output>.json and a coverage JSON."""
+    from hifi_extractor.clause_parser import run_clause_extraction
+    records, report = run_clause_extraction(input_dir, profile, include=include, recursive=recursive)
+    # Honour the profile's anonymisation policy (anonymize() is a no-op when disabled).
+    for r in records:
+        for k, v in list(r.items()):
+            if isinstance(v, str):
+                r[k] = anonymize(v)
+    out_dir = os.path.dirname(os.path.abspath(output_path))
+    os.makedirs(out_dir, exist_ok=True)
+    generate_excel_table(records, example_xlsx, output_path)
+    json_path = os.path.splitext(output_path)[0] + ".json"
+    with open(json_path, "w", encoding="utf-8") as f:
+        json.dump(records, f, ensure_ascii=False, indent=1)
+    coverage_path = coverage_path or os.path.splitext(output_path)[0] + "_coverage.json"
+    with open(coverage_path, "w", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=1)
+    print(f"JSON saved to {json_path}; coverage report saved to {coverage_path}")
+    print(f"{report['total_rows']} rows from {report['documents']} documents; "
+          f"{report['unexpected_gaps']} unexpected page gaps.")
+    return records, report
+
+def build_parser():
     parser = argparse.ArgumentParser(description="Standalone Telecom Specification Extraction Tool")
     parser.add_argument("--force-extract", action="store_true", help="Force dynamic PDF extraction rather than using database cache")
     parser.add_argument("--bypass-filtering", action="store_true", help="Bypass all false-positive filtering")
     parser.add_argument("--no-filter", action="store_true", help="Do not filter any words; extract all paragraphs")
     parser.add_argument("--input-dir", type=str, default=None, help="Directory containing PDF files to scan")
     parser.add_argument("--recursive", action="store_true", help="Scan input directory recursively")
-    args = parser.parse_args()
+    parser.add_argument("--profile", type=str, default="ctgu", help="Profile name in profiles/ (ctgu, kdof) or a .json path")
+    parser.add_argument("--mode", choices=["keywords", "clauses"], default=None,
+                        help="keywords = keyword paragraphs (default for ctgu); clauses = numbered-clause extraction (default for kdof)")
+    parser.add_argument("--output", type=str, default=None, help="Output .xlsx path (csv/json/coverage are written beside it)")
+    parser.add_argument("--include", type=str, default=None, help="Glob of PDF file names to process (default from profile)")
+    parser.add_argument("--coverage", type=str, default=None, help="Coverage report path (clauses mode)")
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    global ANONYMIZE_ENABLED
+    profile = load_profile(args.profile)
+    ANONYMIZE_ENABLED = bool(profile.get("anonymize", True))
+    mode = args.mode or profile.get("default_mode", "keywords")
+    include = args.include or profile.get("include_glob", "*.pdf")
+    output_path = os.path.abspath(args.output) if args.output else output_xlsx
+
+    if mode == "clauses":
+        run_clause_suite(args.input_dir or project_dir, profile, output_path, include=include,
+                         recursive=args.recursive, coverage_path=args.coverage)
+        return
 
     # Default to loading pre-extracted database if it exists, unless input_dir is specified
     if not args.force_extract and os.path.exists(db_file) and not args.input_dir:
@@ -504,10 +566,11 @@ def main():
                 anonymized_records.append(clean_r)
         
         sorted_records = sort_and_arrange_records(anonymized_records)
-        generate_excel_table(sorted_records, example_xlsx, output_xlsx)
+        generate_excel_table(sorted_records, example_xlsx, output_path)
     else:
         print("Starting dynamic offline extraction from PDF documents (this may take a few minutes)...")
-        run_extraction_suite(input_dir=args.input_dir, recursive=args.recursive, bypass_filtering=args.bypass_filtering, no_filter=args.no_filter)
+        run_extraction_suite(input_dir=args.input_dir, recursive=args.recursive, bypass_filtering=args.bypass_filtering,
+                             no_filter=args.no_filter, output_path=output_path, include=include)
 
 if __name__ == "__main__":
     if hasattr(sys.stdout, "reconfigure"):
