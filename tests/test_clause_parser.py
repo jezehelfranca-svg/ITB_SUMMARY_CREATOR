@@ -186,5 +186,54 @@ class CliTests(unittest.TestCase):
             self.assertEqual(ws.max_column, 6)
 
 
+class ReviewFixTests(unittest.TestCase):
+    def tearDown(self):
+        extract_to_excel.ANONYMIZE_ENABLED = True
+
+    def test_reference_subtree_children_are_reference_rows(self):
+        body = ("2.\nREFERENCE DOCUMENTS\n2.1\nInternational Standards\n"
+                "ISO 9001 Quality management systems\n"
+                "3.\nGENERAL REQUIREMENTS\nThe camera shall be IP66 rated.\n")
+        recs, _ = cp.extract_document_clauses([page(3, body)], "P124OPF-0000-10-71-028_C_X.pdf", KDOF)
+        by_no = {r["clause_no"]: r for r in recs}
+        self.assertIn("2.1", by_no)
+        self.assertEqual(by_no["2.1"].get("kind"), "reference")
+        self.assertIn("ISO 9001", by_no["2.1"]["Requirement"])
+        self.assertNotEqual(by_no["3"].get("kind"), "reference")
+
+    def test_clause_mode_applies_profile_anonymisation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "in")
+            os.makedirs(src)
+            doc = fitz.open()
+            p = doc.new_page()
+            p.insert_text((50, 130), "2.", fontsize=11)
+            p.insert_text((50, 145), "GENERAL REQUIREMENTS", fontsize=11)
+            p.insert_text((50, 165), "The Simhadri camera shall be IP66 rated.", fontsize=11)
+            doc.save(os.path.join(src, "P124OPF-0000-10-71-099_A_TEST.pdf"))
+            doc.close()
+            prof = dict(json.load(open(os.path.join(PROJECT, "profiles", "kdof.json"), encoding="utf-8")), anonymize=True)
+            prof_path = os.path.join(tmp, "anon.json")
+            with open(prof_path, "w", encoding="utf-8") as f:
+                json.dump(prof, f)
+            out = os.path.join(tmp, "out", "raw.xlsx")
+            extract_to_excel.main(["--profile", prof_path, "--mode", "clauses", "--input-dir", src, "--output", out])
+            rows = json.load(open(os.path.splitext(out)[0] + ".json", encoding="utf-8"))
+            self.assertIn("Site Alpha", rows[0]["Requirement"])
+            self.assertNotIn("Simhadri", open(os.path.splitext(out)[0] + ".csv", encoding="utf-8").read())
+
+    def test_merge_dedupe_keeps_same_text_from_different_sources(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("merge_curated", os.path.join(PROJECT, "tools", "merge_curated.py"))
+        mc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mc)
+        base = {"Page#": "1", "Item": "x", "Requirement": "Shall comply with IEC 60529.", "상세 내용": "n"}
+        rows = [dict(base, **{"ITB File Name": "A", "Clause or\nDrawing No.": "A / 3.2"}),
+                dict(base, **{"ITB File Name": "B", "Clause or\nDrawing No.": "B / 3.2"}),
+                dict(base, **{"ITB File Name": "B", "Clause or\nDrawing No.": "B / 3.2"})]
+        out, dropped = mc.dedupe(rows)
+        self.assertEqual((len(out), dropped), (2, 1))
+
+
 if __name__ == "__main__":
     unittest.main()

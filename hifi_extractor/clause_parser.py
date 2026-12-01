@@ -452,9 +452,12 @@ def extract_document_clauses(page_texts, filename, profile):
         if any(p.match(head) for p in c["skip"]):
             drop(f"skipped_section:{head[:30]}")
             continue
-        is_ref = any(p.match(head) for p in c["ref"])
+        # A clause inside a reference subtree (e.g. "1.1 International Standards"
+        # under "1. REFERENCE DOCUMENTS") is a reference row too.
+        is_ref = ref_depth is not None or any(p.match(head) for p in c["ref"])
         if is_ref and not text.strip():
-            ref_depth = depth
+            if ref_depth is None:
+                ref_depth = depth
             continue
         if is_ref:
             rec(cl["num"], head, text, cl["page"], pages[-1], {"kind": "reference"})

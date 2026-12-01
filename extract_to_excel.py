@@ -485,6 +485,11 @@ def run_clause_suite(input_dir, profile, output_path, include=None, recursive=Fa
     """Clause mode: write <output>.xlsx/.csv (template styled), <output>.json and a coverage JSON."""
     from hifi_extractor.clause_parser import run_clause_extraction
     records, report = run_clause_extraction(input_dir, profile, include=include, recursive=recursive)
+    # Honour the profile's anonymisation policy (anonymize() is a no-op when disabled).
+    for r in records:
+        for k, v in list(r.items()):
+            if isinstance(v, str):
+                r[k] = anonymize(v)
     out_dir = os.path.dirname(os.path.abspath(output_path))
     os.makedirs(out_dir, exist_ok=True)
     generate_excel_table(records, example_xlsx, output_path)

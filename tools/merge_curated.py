@@ -61,7 +61,11 @@ def load_curated(curated_dir):
 def dedupe(records):
     seen, out, dropped = set(), [], 0
     for r in records:
-        key = (r.get("doc_no"), r.get("clause_no"), re.sub(r"\s+", " ", r["Requirement"]).strip())
+        # Fall back to the required columns when the optional metadata is absent,
+        # so identical text from different documents/clauses is kept.
+        key = (r.get("doc_no") or r["ITB File Name"],
+               r.get("clause_no") or r["Clause or\nDrawing No."],
+               re.sub(r"\s+", " ", r["Requirement"]).strip())
         if key in seen:
             dropped += 1
             continue
